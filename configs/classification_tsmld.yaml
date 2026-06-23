@@ -1,0 +1,56 @@
+# Tabular classification — TSMLD / SMLD
+# Prepare: python prepare_uci_data.py --dataset <name> --data_dir ./data
+# Train:   python src/train_vector.py --config configs/classification_tsmld.yaml
+
+name: tsmld_classification
+seed: 42
+device: cuda
+runs_root: ./training_runs
+
+data:
+  dataset: spambase         # spambase | uci_har | uci_isolet
+  data_dir: ./data
+  task: generative
+
+model:
+  hidden_dim: 256           # MLP hidden width; increase for higher-dim datasets
+  num_layers: 4             # MLP depth
+  dropout: 0.1
+  use_ema: true
+  ema_decay: 0.9999
+  dual_head: true           # true = TSMLD dual-head; false = single-head SMLD
+  class_cond: false         # true to condition generation on class label
+  num_classes: 0            # set when class_cond: true
+
+noise:
+  algorithm: TSMLD          # TSMLD | SMLD
+  q0: 1.35                  # Tsallis index; 1.0 = Gaussian; typical range [1.2, 1.5]
+  sigma_min: 0.01
+  sigma_max: 40.0           # set to ~max feature std in training data
+  num_levels: 30            # 20–40 typical
+
+sampling:
+  step_size: 8.0e-7         # tune per dataset; smaller for larger sigma_max
+  step_scaling: sigma_ratio_squared
+
+training:
+  batch_size: 1024
+  num_steps: 20000          # 10000–50000 depending on dataset size
+  learning_rate: 5.0e-5
+  optimizer: adam
+  weight_decay: 0.0
+
+  loss_weight_type: sigma_squared   # sigma_squared | constant
+  lambda_q: 0.05                    # auxiliary q-log-score weight; 0.0 for SMLD
+  disable_tsallis_weight: false     # true = ablation: Tsallis kernel but uniform IS weight
+  # q_weight: 1.35                  # uncomment to decouple IS weight q from noise kernel q
+
+  tsallis_weight_delay_steps: 2000
+  tsallis_weight_warmup_steps: 4000
+  log_weight_clip_min: -10.0
+  log_weight_clip_max:  10.0
+
+  log_interval: 100
+  save_interval: 5000
+  sample_interval: 5000
+  n_gen_final: 2000

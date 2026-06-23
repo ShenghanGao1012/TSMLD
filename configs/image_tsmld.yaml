@@ -1,0 +1,42 @@
+# Image generation — TSMLD / SMLD
+# Prepare: python prepare_celeba.py --data_dir ./data
+# Train:   python src/train.py --config configs/image_tsmld.yaml
+
+name: tsmld_celeba
+seed: 42
+device: cuda
+runs_root: ./training_runs
+
+data:
+  dataset: celeba           # celeba | mnist | cifar10 | fashion_mnist
+  data_dir: ./data
+  image_size: 64            # resize target; 32 for cifar10/mnist
+  channels: 3               # 1 for grayscale
+
+model:
+  hidden_dim: 128           # channel multiplier for UNet
+  ch_mult: [1, 2, 2, 2]    # channel multiplier per resolution level
+
+noise:
+  algorithm: TSMLD          # TSMLD (Tsallis) | SMLD (Gaussian, q=1.0)
+  q0: 1.3                   # Tsallis index; 1.0 = Gaussian; typical range [1.0, 1.65]
+  sigma_min: 0.01
+  sigma_max: 10.0           # set to max pixel-space std; ~10 for CelebA, ~5 for CIFAR-10
+  num_levels: 30            # noise discretisation steps; 20–40 typical
+
+sampling:
+  step_size: 1.0e-5         # Langevin step size; tune per dataset scale
+  n_steps_each: 100         # Langevin steps per noise level
+
+training:
+  batch_size: 128
+  n_epochs: 200             # or use num_steps instead
+  learning_rate: 1.0e-4
+  ema_decay: 0.9999
+  lambda_q: 0.05            # auxiliary q-log-score weight; 0.0 disables dual head
+  tsallis_weight_delay_steps: 2000   # steps before IS weight ramp begins
+  tsallis_weight_warmup_steps: 4000  # ramp duration; 0 = no ramp (immediate full weight)
+
+  log_interval: 500
+  save_interval: 10000
+  sample_interval: 5000

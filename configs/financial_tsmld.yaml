@@ -1,0 +1,69 @@
+# Financial return window generation — TSMLD / SMLD
+# Two-tower ScoreNet: market factor tower + residual tower (gradient-isolated)
+# Sampling hyperparameters (step sizes, per-class sigma schedules) are fixed
+# constants in src/train_vector.py (_FINANCIAL_SAMPLING) for reproducibility.
+#
+# Prepare: python prepare_ff48.py  --data_dir ./data   # or prepare_ff100.py
+# Train:   python src/train_vector.py --config configs/financial_tsmld.yaml
+
+name: tsmld_ff48
+seed: 42
+device: cuda
+runs_root: ./training_runs
+
+data:
+  dataset: ff48             # ff48 (48 industry portfolios) | ff100 (100 portfolios)
+  data_dir: ./data
+  task: generative
+  n_assets: 48              # ff48: 48 | ff100: 99
+  window_len: 21            # trading days per window
+  market_factor: true       # two-tower factor decomposition
+
+model:
+  two_tower: true           # separate market / residual towers
+  hidden_dim_m: 256         # market tower hidden dim (21-dim input)
+  num_layers_m: 4
+  hidden_dim: 512           # residual tower hidden dim; use 1024 for ff100
+  num_layers: 6
+  orth_project: true        # project residual score to zero cross-sectional mean
+  dropout: 0.1
+  use_ema: true
+  ema_decay: 0.9999
+  dual_head: true           # true = TSMLD dual-head; false = single-head SMLD
+  class_cond: true
+  num_classes: 3            # 0=low-vol  1=normal  2=high-vol
+
+noise:
+  algorithm: TSMLD          # TSMLD | SMLD
+  q0: 1.5                   # Tsallis index; range tested: [1.2, 1.65]
+                            # 1.0 = Gaussian (SMLD); higher q = heavier tails
+  # q_weight: 1.35          # uncomment to use different q for IS weighting than for kernel
+  sigma_min: 0.01
+  sigma_max: 3.0            # noise schedule max sigma (same for ff48 and ff100)
+  num_levels: 25
+  steps_per_level: 200      # Langevin steps per noise level during sampling
+
+training:
+  batch_size: 2048          # use 1024 for ff100 (larger model)
+  num_steps: 10000          # use 20000 for ff100
+  learning_rate: 1.0e-4    # use 5e-5 for SMLD baseline
+  optimizer: adam
+  weight_decay: 0.0
+
+  balanced_class_sampling: true   # equalise low/normal/high-vol windows in each batch
+  ema_warmup_steps: 6000
+  loss_weight_type: sigma_squared
+  lambda_q: 0.05                  # 0.0 for SMLD
+  orth_project_noise: true
+  orth_project_langevin: true
+
+  disable_tsallis_weight: false   # true = ablation: Tsallis kernel, uniform IS weight
+  tsallis_weight_delay_steps: 2000
+  tsallis_weight_warmup_steps: 4000
+  log_weight_clip_min: -10.0
+  log_weight_clip_max:  10.0
+
+  log_interval: 100
+  save_interval: 5000
+  sample_interval: 5000
+  n_gen_final: 2000

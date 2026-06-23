@@ -1,0 +1,57 @@
+# Tabular regression — TSMLD / SMLD
+# Prepare: python prepare_regression_data.py --dataset <name> --data_dir ./data
+# Train:   python src/train_vector.py --config configs/regression_tsmld.yaml
+
+name: tsmld_regression
+seed: 42
+device: cuda
+runs_root: ./training_runs
+
+data:
+  dataset: superconduct     # superconduct | blog_feedback | communities_crime
+  data_dir: ./data
+  task: generative
+
+model:
+  hidden_dim: 256           # MLP hidden width
+  num_layers: 4             # MLP depth
+  dropout: 0.1
+  use_ema: true
+  ema_decay: 0.9999
+  dual_head: true           # true = TSMLD dual-head; false = single-head SMLD
+  class_cond: false
+
+noise:
+  algorithm: TSMLD          # TSMLD | SMLD
+  q0: 1.35                  # Tsallis index; typical range [1.2, 1.5]
+                            # lower q closer to Gaussian; higher q heavier tails
+  sigma_min: 0.01
+  sigma_max: 18.0           # set to ~max feature std; varies widely across datasets:
+                            #   superconduct ~18, blog_feedback ~63, communities_crime ~30
+  num_levels: 25            # 20–32 typical
+
+sampling:
+  step_size: 7.0e-7         # tune per dataset; larger sigma_max needs smaller step
+  step_scaling: sigma_ratio_squared
+
+training:
+  batch_size: 2048          # reduce to 512 for small datasets (e.g. communities_crime)
+  num_steps: 10000          # 10000–30000 depending on dataset size
+  learning_rate: 1.0e-4
+  optimizer: adam
+  weight_decay: 0.0
+
+  loss_weight_type: sigma_squared   # sigma_squared | constant
+  lambda_q: 0.05                    # auxiliary q-log-score weight; 0.0 for SMLD
+  disable_tsallis_weight: false     # true = ablation: Tsallis kernel but uniform IS weight
+  # q_weight: 1.35                  # uncomment to decouple IS weight q from noise kernel q
+
+  tsallis_weight_delay_steps: 2000
+  tsallis_weight_warmup_steps: 4000
+  log_weight_clip_min: -10.0
+  log_weight_clip_max:  10.0
+
+  log_interval: 100
+  save_interval: 5000
+  sample_interval: 5000
+  n_gen_final: 2000
