@@ -1,4 +1,4 @@
-# TSMLD: Tsallis Score-Based Generation
+# Robust Score-Based Generative Modelling with Tsallis–Gaussian Perturbations
 
 Companion code for the paper.
 
